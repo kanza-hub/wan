@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>宴会仕込みナビ</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5ef;color:#20352d;font:16px/1.6 system-ui,sans-serif}header{background:#173f35;color:white;padding:28px 20px}header div,main{max-width:1000px;margin:auto}h1{margin:0;font-size:clamp(25px,5vw,38px)}header p{margin:5px 0;color:#d4e7db}main{padding:20px 14px 40px}.layout{display:grid;grid-template-columns:310px 1fr;gap:18px;align-items:start}section{background:white;border:1px solid #dce3db;border-radius:16px;padding:20px;margin-bottom:16px}h2{font-size:19px;margin:0 0 16px}label{display:block;font-weight:650;margin:14px 0 5px}input,select,button{font:inherit}input:not([type=range]),select{width:100%;min-height:46px;padding:9px;border:1px solid #a8b8ae;border-radius:8px;background:white;color:inherit}input[type=range]{width:100%;accent-color:#25745b;min-height:36px}button{border:0;border-radius:9px;background:#21634e;color:white;padding:11px 15px;cursor:pointer;min-height:44px}button.secondary{background:#e6eee7;color:#244b3d}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.small{font-size:13px;color:#52665c}.summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}.metric{background:#eaf2eb;border-radius:10px;padding:14px}.metric strong{display:block;font-size:24px;line-height:1.3}.deadline{border-left:4px solid #398262;padding:9px 12px;margin:9px 0;background:#f5f8f4}.late{border-color:#b34335;background:#fff0eb}.soon{border-color:#bd811d;background:#fff7e6}.deadline strong{display:block}.status{font-size:13px;font-weight:bold}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:11px 5px;border-bottom:1px solid #e3e9e2}th{color:#52665c;font-size:12px}td:nth-child(2),td:nth-child(3){text-align:right;font-variant-numeric:tabular-nums}th:nth-child(2),th:nth-child(3){text-align:right}details{margin-top:14px}summary{cursor:pointer;font-weight:bold}.supplier{display:grid;grid-template-columns:1fr 65px 105px;gap:8px;align-items:center;margin-top:8px}.supplier input{padding:5px!important;min-width:0}output{font-weight:bold}#error{color:#a52b22}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #d49b40;outline-offset:2px}@media(max-width:720px){.layout{grid-template-columns:1fr}section{padding:16px}.metric strong{font-size:21px}}@media print{header{background:white;color:black}header p,.actions,.controls{display:none}.layout{display:block}section{break-inside:avoid;border:0}body{background:white}}
+</style>
+</head>
+<body>
+<header><div><small>飲食店向け / 宴会予約サポート</small><h1>宴会仕込みナビ</h1><p>予約が入ったら、必要な食材と発注期限をひと目で。</p></div></header>
+<main><div class="layout">
+<section class="controls"><h2>01　予約条件</h2>
+<form id="form">
+<label for="date">宴会開催日</label><input type="date" id="date" required>
+<label for="people">予約人数（1〜300名）</label><input type="number" id="people" min="1" max="300" step="1" value="20" required>
+<input type="range" id="peopleRange" min="1" max="300" value="20" aria-label="予約人数調整">
+<label for="course">料理コース</label><select id="course"><option value="standard">定番居酒屋コース</option><option value="fish">海鮮コース</option><option value="meat">肉料理コース</option></select>
+<label for="buffer">予備量　<output id="bufferValue">5%</output></label><input id="buffer" type="range" min="0" max="30" value="5">
+<p class="small">人数変更・仕込みロスに備える追加量です。食材ごとの歩留まりは別途計算します。</p>
+<details><summary>卸の発注条件を変更</summary><p class="small">開催日の何日前に発注するか、締切時刻を設定。暦日で計算します。</p><div id="suppliers"></div></details>
+<div class="actions"><button type="submit">再計算</button><button type="button" class="secondary" id="reset">初期化</button></div>
+<p id="error" role="alert"></p></form></section>
+<div><section><h2>02　仕込み・発注サマリー</h2><div class="summary" aria-live="polite"><div class="metric"><span class="small">予約人数</span><strong id="count">—</strong></div><div class="metric"><span class="small">最も早い発注期限</span><strong id="earliest">—</strong></div></div><p id="courseInfo"></p><div id="deadlines" aria-live="polite"></div></section>
+<section><h2>03　食材別の必要量</h2><p class="small">仕込み量＝1人分×人数×予備率込み。購入目安＝仕込み量÷歩留まり。100g単位で切り上げ。</p><table><thead><tr><th>食材 / 卸</th><th>仕込み量</th><th>購入目安</th></tr></thead><tbody id="rows"></tbody></table><div class="actions"><button id="print" type="button">印刷・PDF保存</button></div></section>
+<section class="small"><strong>利用上の注意</strong><p>試作版のレシピ・歩留まり・締切は仮設定です。実際のレシピ、在庫、卸の休業日・祝日・配送条件、アレルギー対応を確認してから発注してください。発注の自動送信は行いません。</p></section></div>
+</div></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const groups=[['fish','鮮魚卸',2,'12:00'],['meat','精肉卸',2,'15:00'],['veg','青果卸',1,'11:00'],['dry','食品卸',3,'15:00']];
+const courses={
+standard:{name:'定番居酒屋コース',menu:'唐揚げ・刺身・サラダ・枝豆・ご飯',items:[['鶏もも肉','meat',150,.9],['刺身用魚','fish',60,.8],['レタス','veg',50,.8],['トマト','veg',40,.95],['冷凍枝豆','dry',80,1],['米（生米）','dry',75,1],['片栗粉','dry',20,1]]},
+fish:{name:'海鮮コース',menu:'刺身盛り・焼き魚・海鮮サラダ・ご飯',items:[['刺身用魚','fish',120,.8],['焼き魚','fish',120,.75],['えび','fish',60,.7],['レタス','veg',60,.8],['大根','veg',40,.85],['米（生米）','dry',75,1],['味噌','dry',20,1]]},
+meat:{name:'肉料理コース',menu:'牛ステーキ・鶏グリル・温野菜・ご飯',items:[['牛肉','meat',160,.9],['鶏もも肉','meat',100,.9],['じゃがいも','veg',100,.85],['ブロッコリー','veg',70,.75],['玉ねぎ','veg',50,.9],['米（生米）','dry',75,1],['ソース','dry',30,1]]}
+};
+const dateStr=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+const fmt=d=>new Intl.DateTimeFormat('ja-JP',{month:'numeric',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d);
+$('suppliers').innerHTML=groups.map(([key,name,days,time])=>'<div class="supplier"><span>'+name+'</span><input type="number" id="'+key+'Days" min="0" max="30" value="'+days+'" required aria-label="'+name+'の発注日数"><input type="time" id="'+key+'Time" value="'+time+'" required aria-label="'+name+'の締切時刻"></div>').join('');
+function reset(){const d=new Date();d.setDate(d.getDate()+7);$('date').value=dateStr(d);$('people').value=20;$('peopleRange').value=20;$('course').value='standard';$('buffer').value=5;groups.forEach(([k,n,days,t])=>{$(k+'Days').value=days;$(k+'Time').value=t});render()}
+function render(){
+$('bufferValue').textContent=$('buffer').value+'%';
+if(!$('form').checkValidity()){$('error').textContent='予約日・人数・発注条件を正しく入力してください。';$('rows').replaceChildren();$('deadlines').replaceChildren();$('count').textContent='—';$('earliest').textContent='—';$('courseInfo').textContent='';return}
+$('error').textContent='';
+const n=Number($('people').value), b=1+Number($('buffer').value)/100, c=courses[$('course').value], now=new Date();
+const used=new Set(c.items.map(i=>i[1]));
+const deadlines=groups.filter(g=>used.has(g[0])).map(([k,name])=>{const [y,m,d]=$('date').value.split('-').map(Number);const [h,min]=$(k+'Time').value.split(':').map(Number);const deadline=new Date(y,m-1,d,h,min);deadline.setDate(deadline.getDate()-Number($(k+'Days').value));return {k,name,deadline}}).sort((a,b)=>a.deadline-b.deadline);
+$('count').textContent=n+' 名';$('earliest').textContent=fmt(deadlines[0].deadline);$('courseInfo').textContent=$('date').value+' 開催｜'+c.name+'：'+c.menu;
+$('deadlines').innerHTML=deadlines.map(({name,deadline})=>{const diff=deadline-now;const cls=diff<0?'late':diff<=86400000?'soon':'';const status=diff<0?'期限超過・卸へ要確認':diff<=86400000?'24時間以内':'発注期限まで余裕あり';return '<div class="deadline '+cls+'"><strong>'+name+'：'+fmt(deadline)+'</strong><span class="status">'+status+'</span></div>'}).join('');
+$('rows').innerHTML=c.items.map(([name,k,g,yieldRate])=>{const grams=g*n*b;const prep=Math.ceil(grams-1e-8)/1000;const purchase=Math.ceil(grams/yieldRate/100-1e-8)/10;return '<tr><td><strong>'+name+'</strong><br><span class="small">'+groups.find(x=>x[0]===k)[1]+' / '+g+'g/人</span></td><td>'+prep.toLocaleString('ja-JP',{maximumFractionDigits:3})+' kg</td><td><strong>'+purchase.toFixed(1)+' kg</strong></td></tr>'}).join('');
+}
+$('peopleRange').addEventListener('input',()=>{$('people').value=$('peopleRange').value});
+$('people').addEventListener('input',()=>{if($('people').checkValidity())$('peopleRange').value=$('people').value});
+$('form').addEventListener('input',render);$('form').addEventListener('change',render);$('form').addEventListener('submit',e=>{e.preventDefault();render()});$('reset').addEventListener('click',reset);$('print').addEventListener('click',()=>{render();if($('form').checkValidity())window.print()});reset();
+</script>
+</body>
+</html>
